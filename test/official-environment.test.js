@@ -29,7 +29,7 @@ test('official mapping accepts only the same concrete alias and canonical worksp
   assert.equal(evaluateOfficialBinding({ binding, hosts, aliasMatched: false }).code, 'OFFICIAL_ALIAS_UNKNOWN')
 })
 
-async function setup(t, { alias = 'fixture-a', externalSelection } = {}) {
+async function setup(t, { alias = 'fixture-a', externalSelection, serviceName = 'toolExecHosts' } = {}) {
   const saved = alias ? machine({ id: 'alias', host: alias, useSshConfig: true }) : machine({ id: 'literal', host: '127.0.0.1' })
   const selections = new Map()
   const calls = []
@@ -52,8 +52,7 @@ async function setup(t, { alias = 'fixture-a', externalSelection } = {}) {
   const host = await createHost({
     machines: [saved], currentId: saved.id,
     services: {
-      // 0.3.0 exec-host service name; older lines fall back to toolEnvironments.
-      toolExecHosts: service,
+      [serviceName]: service,
       sessions: { get: () => agent.session, list: () => [agent.session] },
       agents: { get: () => agent, list: () => [agent] },
     },
@@ -66,8 +65,13 @@ async function setup(t, { alias = 'fixture-a', externalSelection } = {}) {
   return { host, agent, service, selections, calls, restrictions }
 }
 
-test('explicit switch validates and records official selection, hides legacy tools, then restores them', async (t) => {
-  const h = await setup(t)
+for (const serviceName of ['toolExecHosts', 'toolEnvironments']) {
+  test(`${serviceName}: explicit switch validates the selection, hides legacy tools, then restores them`, async (t) => {
+    await checkSwitch(await setup(t, { serviceName }))
+  })
+}
+
+async function checkSwitch(h) {
   const initial = await h.host.call('/dsh-remote/environment?sessionId=remote', { method: 'GET' })
   assert.equal(initial.json.mode, 'plugin')
   assert.equal(initial.json.canUseOfficial, true, initial.raw)
@@ -98,7 +102,7 @@ test('explicit switch validates and records official selection, hides legacy too
     error => error.code === 'OFFICIAL_SWITCH_BUSY',
     'an in-turn model switch is rejected instead of changing target mid-turn',
   )
-})
+}
 
 test('an externally selected mismatched target fails closed without changing the binding', async (t) => {
   const h = await setup(t, { externalSelection: { host: 'ssh-fixture-b', cwd: '/var/other/project' } })

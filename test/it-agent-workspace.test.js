@@ -59,9 +59,11 @@ async function setup(t, AdapterFactory) {
   const core = splitSession
     ? ['dsh-system-prompt', 'dsh-tools', 'dsh-session-data-persisted', 'dsh-session-store', 'dsh-session-projection', 'dsh-agent', 'dsh-llm', 'dsh-agent-loop']
     : ['dsh-system-prompt', 'dsh-tools', 'dsh-session', 'dsh-session-projection', 'dsh-agent', 'dsh-llm', 'dsh-agent-loop']
+  // DSH 0.3 removed declarative agents, including empty arrays.
+  const legacyLoop = /^0\.[12]\./.test(require('@deepseek-ai/dsh-agent-loop/package.json').version)
   for (const name of core) {
     const mod = await load(name)
-    await root.plugin(mod.default, name === 'dsh-tools' && !nativeExecutor ? { mode: 'native' } : name === 'dsh-agent-loop' ? { agents: [] } : undefined)
+    await root.plugin(mod.default, name === 'dsh-tools' && !nativeExecutor ? { mode: 'native' } : name === 'dsh-agent-loop' && legacyLoop ? { agents: [] } : undefined)
   }
   if (nativeExecutor) await root.plugin(nativeExecutor)
   const remote = await import('../lib/index.js?agentBuild=' + Math.random())
